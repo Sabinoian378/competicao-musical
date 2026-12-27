@@ -55,6 +55,13 @@ img.big{object-fit:cover}
 .mt>div:first-child{border-top:0}
 .mt .won{color:var(--accent);font-weight:600}
 .mt .pend{color:var(--muted)}
+.arrow{font-size:1.2rem;padding:4px 12px;line-height:1.2}
+.share-card{max-width:420px;margin:0 auto;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px}
+.share-list{list-style:none;padding:0;margin:12px 0 0}
+.share-list li{display:flex;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
+.share-list .pos{width:38px;color:var(--accent);font-weight:700;flex:none}
+.share-list .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.share-list .ar{color:var(--muted);font-size:.85rem;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hidden{display:none!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -115,7 +122,7 @@ img.big{object-fit:cover}
 
   <section id="bracket" class="hidden">
     <div class="row between" style="margin-bottom:12px">
-      <span class="muted" id="roundInfo"></span>
+      <div class="row"><button id="undo" class="arrow" title="Voltar à escolha anterior" aria-label="Voltar à escolha anterior">←</button><span class="muted" id="roundInfo"></span></div>
       <button id="backSetup">Voltar à lista</button>
     </div>
     <div class="progress"><div id="bar" style="width:0"></div></div>
@@ -133,6 +140,7 @@ img.big{object-fit:cover}
     <div class="panel" style="text-align:center">
       <p class="muted" style="margin:0 0 12px">Campeã</p>
       <div id="champBox" class="row" style="flex-direction:column;align-items:center;gap:12px"></div>
+      <div class="row" style="justify-content:center;margin-bottom:12px"><button id="toShare" class="primary">Compartilhar top 20</button></div>
       <div id="ranking" class="list" style="text-align:left"></div>
       <div class="row" style="justify-content:center;margin-top:12px"><button id="toggleChave2">Ver chave</button></div>
       <div id="chaveBox2" class="hidden">
@@ -140,6 +148,14 @@ img.big{object-fit:cover}
         <div class="chave"></div>
       </div>
       <div class="row" style="justify-content:center;margin-top:20px"><button id="again" class="primary">Nova competição</button></div>
+    </div>
+  </section>
+  <section id="share" class="hidden">
+    <div class="row" style="margin-bottom:12px"><button id="shareBack" class="arrow" title="Voltar" aria-label="Voltar">←</button></div>
+    <div class="share-card">
+      <div class="muted">Competição musical</div>
+      <h2 id="shareTitle" style="margin:4px 0 0"></h2>
+      <ol id="shareList" class="share-list"></ol>
     </div>
   </section>
 </main>
@@ -156,12 +172,14 @@ let eliminated = [];
 let bracket = [];
 let slotIdx = 0;
 let matchPos = 0;
+let undoStack = [];
+let lastChampion = null;
 
 const $ = id => document.getElementById(id);
 const player = $('player');
 
 function show(id) {
-  ['setup', 'bracket', 'champion'].forEach(x => $(x).classList.toggle('hidden', x !== id));
+  ['setup', 'bracket', 'champion', 'share'].forEach(x => $(x).classList.toggle('hidden', x !== id));
   window.scrollTo(0, 0);
 }
 
@@ -291,6 +309,7 @@ $('start').onclick = () => {
   next = [];
   eliminated = [];
   current = null;
+  undoStack = [];
   bracket = [];
   let m = songs.length;
   while (m > 1) {
@@ -332,7 +351,39 @@ function nextMatch() {
   nextMatch();
 }
 
+function snapshot() {
+  return {
+    round: [...round],
+    next: [...next],
+    current: current ? [...current] : null,
+    roundNo,
+    slotIdx,
+    matchPos,
+    done,
+    eliminated: eliminated.map(e => ({ ...e })),
+    bracket: bracket.map(rnd => rnd.map(mt => (mt ? { ...mt } : null)))
+  };
+}
+
+function undo() {
+  if (!undoStack.length) return;
+  const st = undoStack.pop();
+  round = st.round;
+  next = st.next;
+  current = st.current;
+  roundNo = st.roundNo;
+  slotIdx = st.slotIdx;
+  matchPos = st.matchPos;
+  done = st.done;
+  eliminated = st.eliminated;
+  bracket = st.bracket;
+  player.pause();
+  show('bracket');
+  if (current) showMatch(); else nextMatch();
+}
+
 function pick(i) {
+  undoStack.push(snapshot());
   player.pause();
   eliminated.push({ song: current[1 - i], round: roundNo });
   bracket[roundNo - 1][matchPos].w = current[i];
@@ -677,6 +728,7 @@ function renderRanking(champ) {
 }
 
 function showChampion(s) {
+  lastChampion = s;
   player.pause();
   $('bar').style.width = '100%';
   renderRanking(s);
@@ -732,8 +784,8 @@ function addSongs(list) {
 }
 
 const CONFIG = {
-  spotifyClientId: 'af5fd8888ce74f7d9c62c71b3f3d8372',
-  youtubeApiKey: 'AIzaSyCLKp-Jc9J0sCg1QAaEyDPWyr5u-XTrTQI'
+  spotifyClientId: 'COLE_SEU_CLIENT_ID_AQUI',
+  youtubeApiKey: ''
 };
 const SPOTIFY_SCOPES = 'streaming user-read-email user-read-private user-modify-playback-state user-read-playback-state';
 const REDIRECT_URI = location.origin + location.pathname.replace(/index\.html$/, '');
@@ -871,7 +923,7 @@ async function importYoutube(url) {
   err.textContent = '';
   const key = CONFIG.youtubeApiKey;
   const lm = url.match(/[?&]list=([A-Za-z0-9_-]+)/);
-  if (key.indexOf('COLE') === 0) {
+  if (!key || key.indexOf('COLE') === 0) {
     err.textContent = 'Falta configurar a chave da API do YouTube no código (CONFIG.youtubeApiKey).';
     return;
   }
@@ -1027,6 +1079,30 @@ function toggleChaveBox(boxId, btnId) {
 }
 $('toggleChave').onclick = () => toggleChaveBox('chaveBox', 'toggleChave');
 $('toggleChave2').onclick = () => toggleChaveBox('chaveBox2', 'toggleChave2');
+
+$('undo').onclick = undo;
+$('toShare').onclick = () => {
+  const rows = [lastChampion].concat(eliminated.slice().reverse().map(e => e.song)).slice(0, 20);
+  const list = $('shareList');
+  list.textContent = '';
+  rows.forEach((song, idx) => {
+    const li = document.createElement('li');
+    const pos = document.createElement('span');
+    pos.className = 'pos';
+    pos.textContent = (idx + 1) + 'º';
+    const t = document.createElement('span');
+    t.className = 't';
+    t.textContent = song.title;
+    const ar = document.createElement('span');
+    ar.className = 'ar';
+    ar.textContent = song.artist || '';
+    li.append(pos, t, ar);
+    list.append(li);
+  });
+  $('shareTitle').textContent = 'Top ' + rows.length;
+  show('share');
+};
+$('shareBack').onclick = () => show('champion');
 
 renderList();
 </script>
